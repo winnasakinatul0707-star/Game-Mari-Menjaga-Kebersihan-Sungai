@@ -1,4 +1,5 @@
 import {
+  CartoonBadgeMeta,
   FilterMaterial,
   LeaderboardEntry,
   LevelId,
@@ -103,19 +104,16 @@ export const LEVEL_LIST: LevelMeta[] = [
   },
 ];
 
-export const DEFAULT_LEADERBOARD: LeaderboardEntry[] = [
-  { id: 'c1', name: 'Rani (Kelas 5A)', score: 940, stars: 14 },
-  { id: 'c2', name: 'Bagas (Kelas 5B)', score: 820, stars: 12 },
-  { id: 'c3', name: 'Sinta (Kelas 5A)', score: 690, stars: 10 },
-  { id: 'c4', name: 'Dito (Kelas 5C)', score: 510, stars: 8 },
-];
+export const DEFAULT_LEADERBOARD: LeaderboardEntry[] = [];
 
 export const INITIAL_PROGRESS: PlayerProgress = {
+  studentId: '',
   playerName: 'Petualang Cilik',
   totalScore: 0,
   coins: 40,
   lives: 3,
   maxLives: 3,
+  videoWatched: false,
   soundEnabled: true,
   mysterySolved: false,
   coopContributed: 40,
@@ -130,6 +128,98 @@ export const INITIAL_PROGRESS: PlayerProgress = {
   unlockedKnowledge: [1],
   leaderboard: DEFAULT_LEADERBOARD,
 };
+
+export const CARTOON_BADGES: CartoonBadgeMeta[] = [
+  {
+    id: 'video_watcher',
+    title: 'Penonton Cerdas',
+    category: 'Video Awal',
+    hint: 'Tonton video penjelasan sampai selesai sebelum Level 1',
+    accentColor: '#1677B8',
+  },
+  {
+    id: 'level_1',
+    title: 'Detektif Sungai',
+    category: 'Level 1',
+    hint: 'Selesaikan Level 1 bersama Bulir',
+    accentColor: '#1677B8',
+    levelId: 1,
+  },
+  {
+    id: 'level_2',
+    title: 'Ilmuwan Cilik',
+    category: 'Level 2',
+    hint: 'Selesaikan Level 2: Lab Campuran Air',
+    accentColor: '#55CDBB',
+    levelId: 2,
+  },
+  {
+    id: 'level_3',
+    title: 'Pemburu Bahan',
+    category: 'Level 3',
+    hint: 'Selesaikan Level 3: Cari Bahan Penyaring',
+    accentColor: '#79C96B',
+    levelId: 3,
+  },
+  {
+    id: 'level_4',
+    title: 'Insinyur Cilik',
+    category: 'Level 4',
+    hint: 'Selesaikan Level 4: Rakit Penyaring Air',
+    accentColor: '#FFB547',
+    levelId: 4,
+  },
+  {
+    id: 'level_5',
+    title: 'Penjaga Air Sejati',
+    category: 'Level 5',
+    hint: 'Selesaikan Level 5: Selamatkan Desa Kita',
+    accentColor: '#1677B8',
+    levelId: 5,
+  },
+  {
+    id: 'mystery_solver',
+    title: 'Pemecah Misteri',
+    category: 'Misi Rahasia',
+    hint: 'Jawab teka-teki Surat Misteri di Peta Desa',
+    accentColor: '#8B5CF6',
+  },
+  {
+    id: 'coop_hero',
+    title: 'Sahabat Gotong Royong',
+    category: 'Kerja Sama Desa',
+    hint: 'Bangun Taman Saring Air Warga hingga 100%',
+    accentColor: '#1F8A7B',
+  },
+  {
+    id: 'coin_collector',
+    title: 'Juragan Koin Desa',
+    category: 'Koin Desa',
+    hint: 'Kumpulkan minimal 80 Koin Desa',
+    accentColor: '#D97706',
+  },
+  {
+    id: 'star_champion',
+    title: 'Kolektor Bintang',
+    category: 'Prestasi',
+    hint: 'Kumpulkan minimal 10 Bintang dari misi',
+    accentColor: '#F59E0B',
+  },
+  {
+    id: 'crown_owner',
+    title: 'Sahabat Mahkota Bulir',
+    category: 'Hadiah Toko',
+    hint: 'Beli Mahkota Emas Bulir di Toko Koin Desa',
+    accentColor: '#EA580C',
+  },
+  {
+    id: 'river_protector',
+    title: 'Pelindung Ikan Sungai',
+    category: 'Aksi Sungai',
+    hint: 'Menangkan Level 5 dengan minimal 2 Bintang',
+    accentColor: '#0EA5E9',
+  },
+];
 
 export const LIQUID_WASTE_EXAMPLES = [
   {

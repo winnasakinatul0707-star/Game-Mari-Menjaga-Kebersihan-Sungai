@@ -19,6 +19,7 @@ import { BulirDialog } from './BulirMascot';
 interface AdventureMapProps {
   progress: PlayerProgress;
   onSelectLevel: (levelId: LevelId) => void;
+  onGoVideo: () => void;
   onOpenCertificate: () => void;
   onSolveMystery: (bonusCoins: number, bonusScore: number) => void;
   onContributeCoop: (costCoins: number, amount: number) => void;
@@ -29,6 +30,7 @@ interface AdventureMapProps {
 export const AdventureMap: React.FC<AdventureMapProps> = ({
   progress,
   onSelectLevel,
+  onGoVideo,
   onOpenCertificate,
   onSolveMystery,
   onContributeCoop,
@@ -41,7 +43,7 @@ export const AdventureMap: React.FC<AdventureMapProps> = ({
   const riverClarity = Math.min(100, 20 + completedCount * 16);
 
   const isUnlocked = (id: LevelId): boolean => {
-    if (id === 1) return true;
+    if (id === 1) return progress.videoWatched;
     const prev = (id - 1) as LevelId;
     return progress.levels[prev].completed;
   };
@@ -50,6 +52,9 @@ export const AdventureMap: React.FC<AdventureMapProps> = ({
     (LEVEL_LIST.find((l) => !progress.levels[l.id].completed)?.id as LevelId) || 5;
 
   const getBulirMapMessage = () => {
+    if (!progress.videoWatched) {
+      return `Halo ${progress.playerName}! Aku Bulir. Sebelum main Level 1, kamu wajib menonton Video Penjelasan dulu ya!`;
+    }
     if (completedCount === 0) {
       return `Halo ${progress.playerName}! Aku Bulir. Ayo mulai dari Level 1 untuk membantuku membersihkan sampah & limbah di sungai!`;
     }
@@ -80,11 +85,17 @@ export const AdventureMap: React.FC<AdventureMapProps> = ({
         message={getBulirMapMessage()}
         hint="Klik angka atau tombol kuning di peta untuk memulai misi."
         actionLabel={
-          completedCount === 5 ? 'Lihat Sertifikat' : `Main Level ${nextLevelId}`
+          !progress.videoWatched
+            ? 'Tonton Video Dulu'
+            : completedCount === 5
+            ? 'Lihat Sertifikat'
+            : `Main Level ${nextLevelId}`
         }
         onAction={() => {
           sound.playClick();
-          if (completedCount === 5) {
+          if (!progress.videoWatched) {
+            onGoVideo();
+          } else if (completedCount === 5) {
             onOpenCertificate();
           } else {
             onSelectLevel(nextLevelId);
@@ -269,16 +280,22 @@ export const AdventureMap: React.FC<AdventureMapProps> = ({
 
                 <button
                   type="button"
-                  disabled={!unlocked}
+                  disabled={!unlocked && lvl.id !== 1}
                   onClick={() => {
                     sound.playPop();
-                    onSelectLevel(lvl.id);
+                    if (lvl.id === 1 && !progress.videoWatched) {
+                      onGoVideo();
+                    } else if (unlocked) {
+                      onSelectLevel(lvl.id);
+                    }
                   }}
                   className={`btn-game inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap ${
                     unlocked
                       ? state.completed
                         ? 'bg-[#55CDBB] hover:bg-[#44bba9] text-[#123552] shadow-[0_3px_0_#319485] cursor-pointer'
                         : 'bg-[#FFB547] hover:bg-[#f2a431] text-[#123552] shadow-[0_3px_0_#c9831e] cursor-pointer'
+                      : lvl.id === 1 && !progress.videoWatched
+                      ? 'bg-[#69C9F0] hover:bg-[#52b8e0] text-[#123552] shadow-[0_3px_0_#1677B8] cursor-pointer'
                       : 'bg-slate-200 text-slate-500 cursor-not-allowed'
                   }`}
                 >
@@ -286,6 +303,11 @@ export const AdventureMap: React.FC<AdventureMapProps> = ({
                     <>
                       <Play className="w-4 h-4 fill-current" />
                       <span>{state.completed ? 'Main Lagi' : 'Mulai Misi'}</span>
+                    </>
+                  ) : lvl.id === 1 && !progress.videoWatched ? (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      <span>Tonton Video Dulu</span>
                     </>
                   ) : (
                     <>

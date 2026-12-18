@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Compass, Play, ShieldCheck, Wrench } from 'lucide-react';
+import { Compass, Play, ShieldCheck, UserPlus, Wrench } from 'lucide-react';
 import { BACKDROP_IMAGES, LEVEL_LIST } from '../data/gameData';
 import { sound } from '../utils/sound';
 import { BulirMascot } from './BulirMascot';
@@ -7,15 +7,19 @@ import { BulirMascot } from './BulirMascot';
 interface StartScreenProps {
   initialName: string;
   hasProgress: boolean;
+  videoWatched: boolean;
   hasCrown?: boolean;
   onStartAdventure: (name: string) => void;
+  onNewStudent: (name: string) => void;
 }
 
 export const StartScreen: React.FC<StartScreenProps> = ({
   initialName,
   hasProgress,
+  videoWatched,
   hasCrown = false,
   onStartAdventure,
+  onNewStudent,
 }) => {
   const [name, setName] = useState(initialName === 'Petualang Cilik' ? '' : initialName);
 
@@ -25,6 +29,15 @@ export const StartScreen: React.FC<StartScreenProps> = ({
     const cleaned = name.trim() || 'Petualang Cilik';
     onStartAdventure(cleaned);
   };
+
+  const handleStartAsNewStudent = () => {
+    sound.playPop();
+    const cleaned = name.trim() || 'Siswa Baru';
+    onNewStudent(cleaned);
+  };
+
+  const hasExistingStudent =
+    hasProgress || videoWatched || initialName !== 'Petualang Cilik';
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8">
@@ -43,7 +56,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             <p className="text-[15px] leading-relaxed text-[#335572]">
               Sungai Desa Tirta Harmoni sedang kotor penuh sampah dan limbah cair! Ayo bantu{' '}
               <strong className="text-[#1677B8]">Bulir</strong> menjaga kebersihan sungai desa,
-              merakit penyaring air, dan menyelamatkan lingkungan!
+              merakit penyaring air, dan bersaing sehat di Papan Peringkat Kelas!
             </p>
           </div>
 
@@ -53,26 +66,41 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                 htmlFor="player-name"
                 className="block text-sm font-bold text-[#123552] mb-1.5"
               >
-                Tulis Namamu:
+                Tulis Namamu (akan tampil di Papan Peringkat Kelas):
               </label>
               <input
                 id="player-name"
                 type="text"
-                maxLength={24}
+                maxLength={28}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Ketik namamu di sini..."
+                placeholder="Contoh: Bima (Kelas 5A)..."
                 className="w-full px-4 py-3 rounded-xl bg-[#FFF9E9] border-2 border-[#69C9F0]/60 focus:border-[#1677B8] focus:outline-none text-base font-semibold text-[#123552]"
               />
             </div>
 
-            <button
-              type="submit"
-              className="btn-game w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl bg-[#FFB547] hover:bg-[#f5a631] text-[#123552] font-display font-bold text-lg shadow-[0_5px_0_#c9831e] cursor-pointer whitespace-nowrap"
-            >
-              <Play className="w-5 h-5 fill-current" />
-              <span>{hasProgress ? 'Lanjutkan Bermain' : 'Tonton Video & Mulai!'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                className="btn-game w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl bg-[#FFB547] hover:bg-[#f5a631] text-[#123552] font-display font-bold text-lg shadow-[0_5px_0_#c9831e] cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                <span>
+                  {videoWatched ? 'Lanjutkan Bermain' : 'Tonton Video & Mulai!'}
+                </span>
+              </button>
+
+              {hasExistingStudent && (
+                <button
+                  type="button"
+                  onClick={handleStartAsNewStudent}
+                  className="btn-game w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl bg-[#FFF9E9] hover:bg-[#69C9F0]/20 border-2 border-[#69C9F0] text-[#1677B8] font-display font-bold text-sm cursor-pointer whitespace-nowrap"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>Ganti / Siswa Baru</span>
+                </button>
+              )}
+            </div>
           </form>
         </div>
 
@@ -90,7 +118,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#1677B8]">Halo! Aku Bulir</p>
               <p className="text-sm font-semibold text-[#123552] leading-snug">
-                “Bantu aku menjaga kebersihan sungai desa kita lewat 5 misi petualangan seru!”
+                “Tonton video penjelasan dulu, lalu bantu aku membersihkan sungai bersama teman-teman sekelasmu!”
               </p>
             </div>
           </div>
@@ -104,7 +132,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
               5 Peran Seru Bersama Bulir
             </h2>
             <p className="text-sm text-[#335572]">
-              Setiap selesai satu misi, kamu naik pangkat, dapat Koin Desa, dan membuka lencana baru.
+              Setiap selesai satu misi, kamu naik pangkat, dapat Koin Desa, dan membuka lencana kartun lucu.
             </p>
           </div>
           <div className="flex items-center gap-4 text-xs font-semibold text-[#1677B8]">

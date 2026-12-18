@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -58,31 +58,38 @@ interface MiniQuiz {
 const TRASH_POOL: TrashDef[] = [
   { label: 'Botol Plastik', category: 'Sampah Anorganik', shortTag: 'Anorganik' },
   { label: 'Sisa Sayur', category: 'Sampah Organik', shortTag: 'Organik' },
+  { label: 'Baterai Bekas', category: 'Sampah B3', shortTag: 'Sampah B3' },
   { label: 'Kaleng Bekas', category: 'Sampah Anorganik', shortTag: 'Anorganik' },
-  { label: 'Bungkus Sabun', category: 'Limbah Cair', shortTag: 'Limbah Sabun' },
-  { label: 'Sedotan', category: 'Sampah Anorganik', shortTag: 'Anorganik' },
-  { label: 'Baterai Bekas', category: 'Sampah B3', shortTag: 'B3 Beracun' },
+  { label: 'Air Sabun', category: 'Limbah Cair', shortTag: 'Limbah Cair' },
+  { label: 'Daun Kering', category: 'Sampah Organik', shortTag: 'Organik' },
+  { label: 'Minyak Jelantah', category: 'Limbah Cair', shortTag: 'Limbah Cair' },
 ];
 
 const MINI_QUIZZES: MiniQuiz[] = [
   {
-    prompt: 'Bulir baru saja mengambil sampah di sungai! Manakah contoh Limbah Cair?',
-    options: ['Air bekas sabun cucian & minyak jelantah', 'Botol plastik & sedotan', 'Ranting pohon kering'],
+    prompt: 'Air bekas cucian sabun dan minyak goreng bekas disebut...',
+    options: ['Limbah Cair', 'Sampah Organik', 'Batu Kerikil'],
     correctIdx: 0,
   },
   {
-    prompt: 'Bagaimana sikap kita jika melihat sampah botol plastik di tepi sungai?',
-    options: ['Biarkan hanyut ke laut', 'Pungut & buang ke tempat Sampah Anorganik', 'Bakar di pinggir sungai'],
+    prompt: 'Bagaimana sikap kita terhadap sampah plastik agar sungai tidak tercemar?',
+    options: [
+      'Membuangnya ke sungai saat hujan',
+      'Membuangnya ke tempat Sampah Anorganik untuk didaur ulang',
+      'Membakarnya di pinggir kali',
+    ],
     correctIdx: 1,
   },
   {
-    prompt: 'Mengapa Baterai Bekas termasuk Sampah B3 dan tidak boleh dibuang ke sungai?',
-    options: ['Karena rasanya manis', 'Karena mengandung bahan kimia beracun', 'Karena bisa dimakan ikan'],
+    prompt: 'Manakah benda berbahaya (Sampah B3) yang tidak boleh masuk ke sungai?',
+    options: ['Daun kering', 'Baterai bekas', 'Pasir halus'],
     correctIdx: 1,
   },
 ];
 
+const TARGET_TRASH = 8;
 const LEVEL_META = LEVEL_LIST[4];
+const REST_Y = 82;
 
 export const Level5Guardian: React.FC<Level5Props> = ({
   lives,
@@ -97,11 +104,6 @@ export const Level5Guardian: React.FC<Level5Props> = ({
   const [phase, setPhase] = useState<'CLEANUP' | 'SCENARIOS'>('CLEANUP');
   const [items, setItems] = useState<FloatingItem[]>([]);
   const [trashCollected, setTrashCollected] = useState(0);
-  const [bulirX, setBulirX] = useState(50);
-  const [isJumping, setIsJumping] = useState(false);
-  const [activeQuiz, setActiveQuiz] = useState<MiniQuiz | null>(null);
-  const [quizCount, setQuizCount] = useState(0);
-
   const [categoryCounts, setCategoryCounts] = useState<Record<TrashCategory, number>>({
     'Sampah Organik': 0,
     'Sampah Anorganik': 0,
@@ -109,46 +111,46 @@ export const Level5Guardian: React.FC<Level5Props> = ({
     'Limbah Cair': 0,
   });
 
+  // Physical 2D Bulir coordinates & velocity / chase target
+  const [bulirPos, setBulirPos] = useState({ x: 50, y: REST_Y, vy: 0 });
+  const [chaseTarget, setChaseTarget] = useState<{
+    x: number;
+    y: number;
+    uid?: number;
+  } | null>(null);
+  const [catchSplash, setCatchSplash] = useState<{
+    x: number;
+    y: number;
+    text: string;
+    isBad?: boolean;
+  } | null>(null);
+
+  const [activeQuiz, setActiveQuiz] = useState<MiniQuiz | null>(null);
+  const [quizCount, setQuizCount] = useState(0);
+
   const [scenarioIdx, setScenarioIdx] = useState(0);
   const [scenarioSolved, setScenarioSolved] = useState(false);
   const [selectedFeedback, setSelectedFeedback] = useState('');
+
   const [score, setScore] = useState(0);
   const [mistakes, setMistakes] = useState(0);
   const [bulirMood, setBulirMood] = useState<BulirMood>('excited');
   const [bulirMsg, setBulirMsg] = useState(
-    'Ayo bantu Bulir melompat menangkap 8 sampah di sungai! Setiap 2 sampah, jawab soal cepat ya!'
+    'Gerakkan & lompatkan Bulir sampai menyentuh 8 sampah & limbah cair di sungai! Hindari ikan ya!'
   );
   const [bulirHint, setBulirHint] = useState<string | undefined>(
-    'Klik gambar sampah atau tekan Kiri/Lompat/Kanan agar Bulir melompat mengambilnya. Jangan ambil ikan!'
+    'Klik sampah atau tekan tombol Kiri / Lompat / Kanan agar Bulir melompat menabrak sampahnya!'
   );
   const [finished, setFinished] = useState(false);
 
-  const TARGET_TRASH = 8;
-  const currentScenario = VILLAGE_SCENARIOS[scenarioIdx];
+  const arenaRef = useRef<HTMLDivElement | null>(null);
+  const fishCooldownRef = useRef<number>(0);
 
-  const triggerJump = () => {
-    setIsJumping(true);
-    setTimeout(() => setIsJumping(false), 380);
-  };
-
-  const handleRequestHint = () => {
-    sound.playPop();
-    setBulirMood('thinking');
-    if (phase === 'CLEANUP') {
-      setBulirHint(
-        'Klik sampah (Organik, Anorganik, B3, Limbah Sabun) atau gerakkan Bulir untuk melompat menangkapnya!'
-      );
-    } else {
-      setBulirHint('Pilih cara yang membuat sungai tetap bersih dan hijau tanpa merusak lingkungan!');
-    }
-  };
-
-  // Drift river items smoothly (pause drifting while mini-quiz is open)
+  // Initialize floating trash & fish items across reachable heights
   useEffect(() => {
     if (phase !== 'CLEANUP' || finished) return;
-
     const initial: FloatingItem[] = Array.from({ length: 6 }).map((_, i) => {
-      const isFish = i % 3 === 0;
+      const isFish = i === 1 || i === 4;
       const trash = TRASH_POOL[i % TRASH_POOL.length];
       return {
         uid: i + 1,
@@ -156,135 +158,259 @@ export const Level5Guardian: React.FC<Level5Props> = ({
         category: isFish ? undefined : trash.category,
         shortTag: isFish ? undefined : trash.shortTag,
         isFish,
-        x: 12 + i * 14,
-        y: 26 + (i % 3) * 18,
-        speed: 0.36 + (i % 3) * 0.12,
+        x: 10 + i * 15,
+        y: 34 + (i % 3) * 18,
+        speed: 0.34 + (i % 3) * 0.1,
       };
     });
     setItems(initial);
+  }, [phase, finished]);
 
-    let nextUid = 10;
+  // Ref for latest items & state inside game loop
+  const stateRef = useRef({
+    items,
+    bulirPos,
+    chaseTarget,
+    trashCollected,
+    quizCount,
+    activeQuiz,
+    lives,
+    phase,
+    finished,
+  });
+  stateRef.current = {
+    items,
+    bulirPos,
+    chaseTarget,
+    trashCollected,
+    quizCount,
+    activeQuiz,
+    lives,
+    phase,
+    finished,
+  };
+
+  // Unified 2D game loop: drifts items, moves/jumps Bulir, and checks TRUE physical collision!
+  useEffect(() => {
+    if (phase !== 'CLEANUP' || finished) return;
+
+    let nextUid = 100;
     const interval = window.setInterval(() => {
-      if (activeQuiz || lives <= 0) return;
-      setItems((prev) =>
-        prev.map((item) => {
-          const nextX = item.x + item.speed;
-          if (nextX > 94) {
-            nextUid += 1;
-            const isFish = nextUid % 3 === 0;
-            const trash = TRASH_POOL[nextUid % TRASH_POOL.length];
-            return {
-              uid: nextUid,
-              label: isFish ? 'Ikan Sungai' : trash.label,
-              category: isFish ? undefined : trash.category,
-              shortTag: isFish ? undefined : trash.shortTag,
-              isFish,
-              x: 6,
-              y: 22 + ((nextUid * 17) % 42),
-              speed: 0.36 + (nextUid % 4) * 0.1,
-            };
-          }
-          return { ...item, x: nextX };
-        })
+      const s = stateRef.current;
+      if (s.activeQuiz || s.lives <= 0) return;
+
+      // 1. Advance floating items
+      const movedItems = s.items.map((item) => {
+        const nextX = item.x + item.speed;
+        if (nextX > 95) {
+          nextUid += 1;
+          const isFish = nextUid % 3 === 0;
+          const trash = TRASH_POOL[nextUid % TRASH_POOL.length];
+          return {
+            uid: nextUid,
+            label: isFish ? 'Ikan Sungai' : trash.label,
+            category: isFish ? undefined : trash.category,
+            shortTag: isFish ? undefined : trash.shortTag,
+            isFish,
+            x: 5,
+            y: 30 + ((nextUid * 17) % 44),
+            speed: 0.34 + (nextUid % 4) * 0.08,
+          };
+        }
+        return { ...item, x: nextX };
+      });
+
+      // 2. Update Bulir's 2D physical position (either chasing clicked point or jumping with gravity)
+      let { x: bx, y: by, vy: bvy } = s.bulirPos;
+      let nextChase = s.chaseTarget;
+
+      if (nextChase) {
+        // If chasing a moving trash item by uid, track its live position!
+        const liveTargetItem = nextChase.uid
+          ? movedItems.find((it) => it.uid === nextChase!.uid)
+          : undefined;
+        const tx = liveTargetItem ? liveTargetItem.x : nextChase.x;
+        const ty = liveTargetItem ? liveTargetItem.y : nextChase.y;
+
+        const dx = tx - bx;
+        const dy = ty - by;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 3.6) {
+          bx = tx;
+          by = ty;
+          bvy = 0;
+          if (!liveTargetItem) nextChase = null;
+        } else {
+          const speed = 3.8;
+          bx = bx + (dx / dist) * speed;
+          by = by + (dy / dist) * speed;
+          bvy = -1.5;
+        }
+      } else {
+        // Standard jump physics with gravity returning to raft (REST_Y)
+        by += bvy;
+        if (by < REST_Y) {
+          bvy += 0.42;
+        }
+        if (by >= REST_Y) {
+          by = REST_Y;
+          bvy = 0;
+        }
+      }
+
+      // 3. Real bounding-box collision check: Bulir MUST touch the item!
+      const hitItem = movedItems.find(
+        (it) => Math.abs(it.x - bx) < 8.5 && Math.abs(it.y - by) < 11
       );
-    }, 55);
+
+      let finalItems = movedItems;
+
+      if (hitItem) {
+        if (hitItem.isFish) {
+          if (Date.now() > fishCooldownRef.current) {
+            fishCooldownRef.current = Date.now() + 950;
+            sound.playError();
+            onLoseLife();
+            setMistakes((m) => m + 1);
+            setScore((sc) => Math.max(0, sc - 10));
+            setBulirMood('worried');
+            setBulirMsg('Ups, Bulir menabrak Ikan Sungai (-1 Nyawa ❤️)! Lompati ikannya ya!');
+            setCatchSplash({ x: hitItem.x, y: hitItem.y, text: 'Awas Ikan!', isBad: true });
+            setTimeout(() => setCatchSplash(null), 650);
+            nextChase = null;
+            by = REST_Y;
+            bvy = 0;
+          }
+        } else {
+          // Physical Trash Catch!
+          sound.playPop();
+          const newCount = s.trashCollected + 1;
+          setTrashCollected(newCount);
+          setScore((sc) => sc + 25);
+          onEarnCoins(5);
+
+          if (hitItem.category) {
+            const cat = hitItem.category;
+            setCategoryCounts((prev) => ({ ...prev, [cat]: prev[cat] + 1 }));
+          }
+
+          setCatchSplash({ x: hitItem.x, y: hitItem.y, text: 'Hap! Kena!' });
+          setTimeout(() => setCatchSplash(null), 650);
+
+          // Replace caught trash with a new drifting item
+          nextUid += 1;
+          const nextTrash = TRASH_POOL[(newCount + nextUid) % TRASH_POOL.length];
+          const spawnFish = newCount % 3 === 0;
+          finalItems = movedItems
+            .filter((it) => it.uid !== hitItem.uid)
+            .concat({
+              uid: nextUid,
+              label: spawnFish ? 'Ikan Sungai' : nextTrash.label,
+              category: spawnFish ? undefined : nextTrash.category,
+              shortTag: spawnFish ? undefined : nextTrash.shortTag,
+              isFish: spawnFish,
+              x: 5,
+              y: 28 + ((newCount * 23) % 44),
+              speed: 0.36 + (newCount % 3) * 0.08,
+            });
+
+          nextChase = null;
+          // Gentle drop back toward water
+          bvy = 1.2;
+
+          if (newCount >= TARGET_TRASH) {
+            sound.playSuccess();
+            setBulirMood('proud');
+            setBulirMsg(
+              'Hebat! Sungai bersih dari sampah! Sekarang bantu warga menjaga kebersihan sungai!'
+            );
+            setBulirHint('Baca masalah warga lalu pilih solusi terbaik.');
+            setPhase('SCENARIOS');
+          } else if (newCount % 2 === 0 && s.quizCount < MINI_QUIZZES.length) {
+            setBulirMood('thinking');
+            setBulirMsg(`Bulir menangkap ${hitItem.label}! Jawab pertanyaan cepat di bawah ini!`);
+            setActiveQuiz(MINI_QUIZZES[s.quizCount]);
+          } else {
+            setBulirMood('excited');
+            setBulirMsg(
+              `Hap! Bulir menyentuh & menangkap ${hitItem.label} (${hitItem.category}) (+5 Koin)!`
+            );
+          }
+        }
+      }
+
+      setItems(finalItems);
+      setBulirPos({ x: bx, y: by, vy: bvy });
+      if (nextChase !== s.chaseTarget) {
+        setChaseTarget(nextChase);
+      }
+    }, 38);
 
     return () => window.clearInterval(interval);
-  }, [phase, finished, activeQuiz, lives]);
+  }, [phase, finished, onEarnCoins, onLoseLife]);
 
-  // Keyboard support for Bulir on the river raft
+  const jumpBulir = () => {
+    if (phase !== 'CLEANUP' || activeQuiz || lives <= 0) return;
+    sound.playPop();
+    setChaseTarget(null);
+    setBulirPos((prev) => ({
+      ...prev,
+      y: Math.min(prev.y, REST_Y - 4),
+      vy: -6.4,
+    }));
+  };
+
+  const moveBulirHorizontal = (dx: number) => {
+    if (phase !== 'CLEANUP' || activeQuiz || lives <= 0) return;
+    sound.playClick();
+    setChaseTarget(null);
+    setBulirPos((prev) => ({
+      ...prev,
+      x: Math.max(8, Math.min(92, prev.x + dx)),
+    }));
+  };
+
+  // Keyboard support for moving & jumping Bulir
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (phase !== 'CLEANUP' || finished || activeQuiz || lives <= 0) return;
-      if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         e.preventDefault();
-        setBulirX((x) => Math.max(8, x - 9));
-      } else if (e.key === 'ArrowRight') {
+        moveBulirHorizontal(-9);
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
         e.preventDefault();
-        setBulirX((x) => Math.min(92, x + 9));
-      } else if (e.key === ' ' || e.key === 'ArrowUp') {
+        moveBulirHorizontal(9);
+      } else if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
         e.preventDefault();
-        triggerJump();
-        const nearest = items.find((it) => Math.abs(it.x - bulirX) <= 16);
-        if (nearest) handleTapRiverItem(nearest);
+        jumpBulir();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  // Clicking a floating trash item makes Bulir dash & jump right into it until collision!
   const handleTapRiverItem = (tapped: FloatingItem) => {
     if (phase !== 'CLEANUP' || activeQuiz || lives <= 0) return;
+    sound.playClick();
+    setChaseTarget({ x: tapped.x, y: tapped.y, uid: tapped.uid });
+    setBulirMood('excited');
+    setBulirMsg(`Bulir melompat mengejar ${tapped.label}!`);
+  };
 
-    setBulirX(tapped.x);
-    triggerJump();
-
-    if (tapped.isFish) {
-      sound.playError();
-      onLoseLife();
-      setMistakes((m) => m + 1);
-      setScore((s) => Math.max(0, s - 10));
-      setBulirMood('worried');
-      setBulirMsg('Ups, Bulir menabrak Ikan Sungai (-1 Nyawa ❤️)! Jangan tangkap ikannya ya!');
-      return;
-    }
-
-    sound.playPop();
-    const nextTrash = trashCollected + 1;
-    setTrashCollected(nextTrash);
-    setScore((s) => s + 25);
-    onEarnCoins(5);
-
-    if (tapped.category) {
-      const cat = tapped.category;
-      setCategoryCounts((prev) => ({ ...prev, [cat]: prev[cat] + 1 }));
-    }
-    setItems((prev) => prev.filter((it) => it.uid !== tapped.uid));
-
-    setTimeout(() => {
-      const trash = TRASH_POOL[nextTrash % TRASH_POOL.length];
-      const isFish = nextTrash % 3 === 0;
-      setItems((prev) => [
-        ...prev,
-        {
-          uid: Date.now() + Math.random(),
-          label: isFish ? 'Ikan Sungai' : trash.label,
-          category: isFish ? undefined : trash.category,
-          shortTag: isFish ? undefined : trash.shortTag,
-          isFish,
-          x: 6,
-          y: 24 + ((nextTrash * 23) % 40),
-          speed: 0.4,
-        },
-      ]);
-    }, 250);
-
-    if (nextTrash >= TARGET_TRASH) {
-      sound.playSuccess();
-      setBulirMood('proud');
-      setBulirMsg(
-        'Hebat! Sungai bersih dari sampah! Sekarang bantu warga menjaga kebersihan sungai!'
-      );
-      setBulirHint('Baca masalah warga lalu pilih solusi terbaik.');
-      setPhase('SCENARIOS');
-    } else if (nextTrash % 2 === 0 && quizCount < MINI_QUIZZES.length) {
-      // Action + Quiz: Bulir pauses briefly holding the trash to ask a quick question!
-      setBulirMood('thinking');
-      setBulirMsg(`Bulir menangkap ${tapped.label}! Jawab pertanyaan cepat di bawah ini!`);
-      setActiveQuiz(MINI_QUIZZES[quizCount]);
-    } else {
-      setBulirMood('excited');
-      setBulirMsg(
-        `Hap! Bulir melompat menangkap ${tapped.label} (${tapped.category}) (+5 Koin)!`
-      );
-    }
+  const handleRiverClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!arenaRef.current || phase !== 'CLEANUP' || activeQuiz || lives <= 0) return;
+    const rect = arenaRef.current.getBoundingClientRect();
+    const x = Math.max(8, Math.min(92, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(24, Math.min(REST_Y, ((e.clientY - rect.top) / rect.height) * 100));
+    sound.playClick();
+    setChaseTarget({ x, y });
   };
 
   const handleAnswerMiniQuiz = (idx: number) => {
     if (!activeQuiz) return;
     if (idx === activeQuiz.correctIdx) {
       sound.playSuccess();
-      triggerJump();
       setScore((s) => s + 30);
       onEarnCoins(10);
       setQuizCount((q) => q + 1);
@@ -309,15 +435,15 @@ export const Level5Guardian: React.FC<Level5Props> = ({
       setSelectedFeedback(opt.feedback);
       setScore((s) => s + opt.impactPoints);
       onEarnCoins(10);
-      setBulirMood('excited');
-      setBulirMsg(opt.feedback);
+      setBulirMood('proud');
+      setBulirMsg('Keren! Keputusanmu sangat bijak menjaga sungai desa! (+10 Koin)');
     } else {
       sound.playError();
       onLoseLife();
       setMistakes((m) => m + 1);
       setSelectedFeedback(opt.feedback);
       setBulirMood('worried');
-      setBulirMsg(opt.feedback);
+      setBulirMsg('Pilihan itu masih membuat sungai kotor (-1 Nyawa ❤️). Coba pilih cara lain!');
     }
   };
 
@@ -328,7 +454,7 @@ export const Level5Guardian: React.FC<Level5Props> = ({
       setScenarioSolved(false);
       setSelectedFeedback('');
       setBulirMood('thinking');
-      setBulirMsg('Warga berikutnya butuh bantuanmu dan Bulir!');
+      setBulirMsg('Ayo bantu masalah warga selanjutnya!');
     } else {
       sound.playFanfare();
       const stars = mistakes <= 1 ? 3 : mistakes <= 3 ? 2 : 1;
@@ -339,26 +465,39 @@ export const Level5Guardian: React.FC<Level5Props> = ({
     }
   };
 
+  const handleRequestHint = () => {
+    sound.playPop();
+    setBulirMood('thinking');
+    if (phase === 'CLEANUP') {
+      setBulirHint(
+        'Klik sampah yang lewat atau pakai tombol Kiri / Lompat! / Kanan agar Bulir menabrak sampahnya (hindari ikan!).'
+      );
+    } else {
+      setBulirHint('Pilih cara yang paling ramah lingkungan dan menjaga air sungai tetap bersih!');
+    }
+  };
+
   const handleReset = () => {
     sound.playClick();
     setPhase('CLEANUP');
     setTrashCollected(0);
-    setBulirX(50);
-    setActiveQuiz(null);
-    setQuizCount(0);
     setCategoryCounts({
       'Sampah Organik': 0,
       'Sampah Anorganik': 0,
       'Sampah B3': 0,
       'Limbah Cair': 0,
     });
+    setBulirPos({ x: 50, y: REST_Y, vy: 0 });
+    setChaseTarget(null);
+    setActiveQuiz(null);
+    setQuizCount(0);
     setScenarioIdx(0);
     setScenarioSolved(false);
     setSelectedFeedback('');
     setScore(0);
     setMistakes(0);
     setBulirMood('excited');
-    setBulirMsg('Ayo bantu Bulir melompat menangkap 8 sampah di sungai sambil menjawab soal!');
+    setBulirMsg('Ayo bantu Bulir melompat sampai menyentuh 8 sampah di sungai sambil menjawab soal!');
     setFinished(false);
   };
 
@@ -372,13 +511,16 @@ export const Level5Guardian: React.FC<Level5Props> = ({
           score={score}
           stars={stars}
           coinsEarned={40}
-          summaryText="Hore! Kamu dan Bulir berhasil menyelamatkan Sungai Desa Tirta Harmoni! Selamat menjadi Penjaga Air Sejati!"
+          summaryText="Hore! Bulir berhasil menyentuh semua sampah di sungai dan menyelamatkan Desa Tirta Harmoni!"
           onReplay={handleReset}
           onBackToMap={onExit}
         />
       </main>
     );
   }
+
+  const currentScenario = VILLAGE_SCENARIOS[scenarioIdx];
+  const isBulirAirborne = bulirPos.y < REST_Y - 2 || Boolean(chaseTarget);
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-4">
@@ -470,7 +612,7 @@ export const Level5Guardian: React.FC<Level5Props> = ({
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-sm font-bold text-[#123552]">
                 <Trash2 className="w-5 h-5 text-[#FFB547]" />
-                <span>Bantu Bulir menangkap sampah ({trashCollected}/{TARGET_TRASH})</span>
+                <span>Lompat & sentuh sampah bersama Bulir ({trashCollected}/{TARGET_TRASH})</span>
               </div>
               <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-[#335572]">
                 <span>Organik: <strong className="font-mono-num text-[#4c9140]">{categoryCounts['Sampah Organik']}</strong></span>
@@ -490,13 +632,17 @@ export const Level5Guardian: React.FC<Level5Props> = ({
             </div>
           </div>
 
-          {/* River Jump & Catch Arena + Pop-up Action Quiz */}
-          <div className="relative rounded-3xl overflow-hidden border-2 border-[#55CDBB] shadow-xl min-h-[420px] bg-gradient-to-b from-[#69C9F0] to-[#1677B8]">
+          {/* True 2D River Jump & Collision Catch Arena */}
+          <div
+            ref={arenaRef}
+            onClick={handleRiverClick}
+            className="relative rounded-3xl overflow-hidden border-2 border-[#55CDBB] shadow-xl min-h-[430px] bg-gradient-to-b from-[#69C9F0] to-[#1677B8] cursor-crosshair select-none"
+          >
             <img
               src={BACKDROP_IMAGES.cleanFinale}
               alt="Sungai Desa Tirta Harmoni"
               referrerPolicy="no-referrer"
-              className="w-full h-[430px] object-cover opacity-85"
+              className="w-full h-[430px] object-cover opacity-85 pointer-events-none"
             />
             <div className="absolute inset-0 bg-[#1677B8]/25 pointer-events-none" />
 
@@ -504,9 +650,12 @@ export const Level5Guardian: React.FC<Level5Props> = ({
               <button
                 key={item.uid}
                 type="button"
-                onClick={() => handleTapRiverItem(item)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleTapRiverItem(item);
+                }}
                 style={{ left: `${item.x}%`, top: `${item.y}%` }}
-                aria-label={item.category ? `${item.label} (${item.category})` : item.label}
+                aria-label={item.category ? `Kejar ${item.label} (${item.category})` : item.label}
                 className="-translate-x-1/2 -translate-y-1/2 absolute flex flex-col items-center cursor-pointer transition-transform hover:scale-110 focus:outline-none z-10"
               >
                 <div
@@ -516,7 +665,7 @@ export const Level5Guardian: React.FC<Level5Props> = ({
                       : 'bg-[#FFF9E9]/95 border-[#FFB547]'
                   }`}
                 >
-                  <CartoonTrashGraphic id={item.label} size={78} />
+                  <CartoonTrashGraphic id={item.label} size={76} />
                 </div>
                 <div className="mt-1 px-2.5 py-0.5 rounded-lg bg-white/95 text-center shadow whitespace-nowrap">
                   <span className="text-[11px] font-bold text-[#123552] block leading-tight">
@@ -531,23 +680,45 @@ export const Level5Guardian: React.FC<Level5Props> = ({
               </button>
             ))}
 
-            {/* Playable Bulir Character on Wooden Raft */}
+            {/* Catch / Bump Splash Burst */}
+            {catchSplash && (
+              <div
+                style={{ left: `${catchSplash.x}%`, top: `${catchSplash.y}%` }}
+                className={`-translate-x-1/2 -translate-y-1/2 absolute z-30 pointer-events-none px-3 py-1 rounded-full border-2 border-white font-display font-bold text-sm shadow-xl animate-bounce ${
+                  catchSplash.isBad
+                    ? 'bg-red-500 text-white'
+                    : 'bg-[#FFB547] text-[#123552]'
+                }`}
+              >
+                {catchSplash.text}
+              </div>
+            )}
+
+            {/* Wooden Raft Base */}
             <div
-              style={{ left: `${bulirX}%`, bottom: '12px' }}
-              className="-translate-x-1/2 absolute z-20 transition-all duration-200 pointer-events-none flex flex-col items-center"
+              style={{ left: `${bulirPos.x}%`, top: '89%' }}
+              className="-translate-x-1/2 -translate-y-1/2 absolute z-10 pointer-events-none w-24 h-4 rounded-full bg-[#8F623F] border-2 border-[#5C3D24] shadow-md"
+            />
+
+            {/* Playable Bulir Character (True 2D Position!) */}
+            <div
+              style={{ left: `${bulirPos.x}%`, top: `${bulirPos.y}%` }}
+              className="-translate-x-1/2 -translate-y-1/2 absolute z-20 pointer-events-none flex flex-col items-center"
             >
               <BulirMascot
                 mood={bulirMood}
-                size={80}
-                jumping={isJumping}
+                size={82}
+                jumping={isBulirAirborne}
                 hasCrown={hasCrown}
               />
-              <div className="w-20 h-3.5 rounded-full bg-[#8F623F] border-2 border-[#5C3D24] shadow-md -mt-2" />
             </div>
 
             {/* Action Mini-Quiz Overlay inside the Game */}
             {activeQuiz && (
-              <div className="absolute inset-0 z-30 bg-[#0F3554]/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute inset-0 z-30 bg-[#0F3554]/75 backdrop-blur-sm flex items-center justify-center p-4"
+              >
                 <div className="bg-white rounded-3xl border-4 border-[#FFB547] max-w-lg w-full p-5 shadow-2xl space-y-4">
                   <div className="flex items-center gap-3">
                     <BulirMascot mood="thinking" size={56} hasCrown={hasCrown} />
@@ -580,36 +751,26 @@ export const Level5Guardian: React.FC<Level5Props> = ({
           {/* Gamepad Controls for Bulir */}
           <div className="bg-white rounded-2xl border border-[#69C9F0]/45 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#335572]">
-              Gerakkan Bulir (atau klik sampah langsung):
+              Gerakkan Bulir melompat sampai menyentuh sampah (atau klik sampahnya!):
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  sound.playClick();
-                  setBulirX((x) => Math.max(8, x - 12));
-                }}
+                onClick={() => moveBulirHorizontal(-11)}
                 className="btn-game px-3 py-2 rounded-xl bg-[#FFF9E9] border border-[#69C9F0] text-xs font-bold text-[#123552] inline-flex items-center gap-1 cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" /> Kiri
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  triggerJump();
-                  const nearest = items.find((it) => Math.abs(it.x - bulirX) <= 16);
-                  if (nearest) handleTapRiverItem(nearest);
-                }}
+                onClick={jumpBulir}
                 className="btn-game px-4 py-2 rounded-xl bg-[#FFB547] hover:bg-[#f2a431] text-xs font-bold text-[#123552] shadow-[0_2px_0_#c9831e] inline-flex items-center gap-1 cursor-pointer"
               >
-                <ArrowUp className="w-4 h-4" /> Lompat & Tangkap!
+                <ArrowUp className="w-4 h-4" /> Lompat!
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  sound.playClick();
-                  setBulirX((x) => Math.min(92, x + 12));
-                }}
+                onClick={() => moveBulirHorizontal(11)}
                 className="btn-game px-3 py-2 rounded-xl bg-[#FFF9E9] border border-[#69C9F0] text-xs font-bold text-[#123552] inline-flex items-center gap-1 cursor-pointer"
               >
                 Kanan <ArrowRight className="w-4 h-4" />

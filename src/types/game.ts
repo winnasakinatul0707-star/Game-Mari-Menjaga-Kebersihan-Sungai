@@ -34,15 +34,42 @@ export interface LeaderboardEntry {
   name: string;
   score: number;
   stars: number;
+  badgesCount?: number;
+  completedLevels?: number;
+  hasCrown?: boolean;
+  updatedAt?: string;
   isCurrentPlayer?: boolean;
 }
 
+export interface CartoonBadgeMeta {
+  id:
+    | 'video_watcher'
+    | 'level_1'
+    | 'level_2'
+    | 'level_3'
+    | 'level_4'
+    | 'level_5'
+    | 'mystery_solver'
+    | 'coop_hero'
+    | 'coin_collector'
+    | 'star_champion'
+    | 'crown_owner'
+    | 'river_protector';
+  title: string;
+  category: string;
+  hint: string;
+  accentColor: string;
+  levelId?: LevelId;
+}
+
 export interface PlayerProgress {
+  studentId: string;
   playerName: string;
   totalScore: number;
   coins: number;
   lives: number;
   maxLives: number;
+  videoWatched: boolean;
   soundEnabled: boolean;
   mysterySolved: boolean;
   coopContributed: number;

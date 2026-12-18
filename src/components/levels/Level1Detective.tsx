@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
@@ -42,69 +43,152 @@ export const Level1Detective: React.FC<Level1Props> = ({
 }) => {
   const [foundIds, setFoundIds] = useState<string[]>([]);
   const [activeClue, setActiveClue] = useState<PollutionClue | null>(null);
-  const [bulirX, setBulirX] = useState(12);
-  const [bulirY, setBulirY] = useState(82);
-  const [isJumping, setIsJumping] = useState(false);
+
+  const [bulirPos, setBulirPos] = useState({ x: 12, y: 80 });
+  const [targetPos, setTargetPos] = useState<{ x: number; y: number; clueId?: string } | null>(
+    null
+  );
+  const [isMovingOrJumping, setIsMovingOrJumping] = useState(false);
+  const [catchBurst, setCatchBurst] = useState<{ x: number; y: number; text: string } | null>(
+    null
+  );
 
   const [mistakes, setMistakes] = useState(0);
   const [score, setScore] = useState(0);
   const [coinsEarned, setCoinsEarned] = useState(0);
   const [bulirMood, setBulirMood] = useState<BulirMood>('detective');
   const [bulirMsg, setBulirMsg] = useState(
-    'Ayo gerakkan aku melompat ke arah sampah dan limbah cair di sungai, lalu jawab pertanyaannya!'
+    'Gerakkan Bulir melompat sampai menyentuh sampah & limbah cair di sungai, lalu jawab pertanyaannya!'
   );
   const [bulirHint, setBulirHint] = useState<string | undefined>(
-    'Klik langsung gambar sampah/limbah di sungai, atau gerakkan Bulir pakai tombol panah!'
+    'Klik sampah atau gunakan tombol arah agar Bulir bergerak menghampiri dan menyentuhnya!'
   );
   const [finished, setFinished] = useState(false);
 
-  const triggerJump = () => {
-    setIsJumping(true);
-    sound.playPop();
-    setTimeout(() => setIsJumping(false), 380);
+  const arenaRef = useRef<HTMLDivElement | null>(null);
+
+  const triggerJumpAnim = () => {
+    setIsMovingOrJumping(true);
+    setTimeout(() => setIsMovingOrJumping(false), 360);
   };
 
-  // Move Bulir directly to a clue and pick it up for questioning
-  const handleSelectHotspot = (clue: PollutionClue) => {
-    if (lives <= 0) return;
-    setBulirX(clue.x);
-    setBulirY(Math.min(84, clue.y + 8));
-    triggerJump();
-    setActiveClue(clue);
+  const handleCollideWithClue = (clue: PollutionClue) => {
+    setTargetPos(null);
+    triggerJumpAnim();
+    sound.playPop();
+    setCatchBurst({ x: clue.x, y: clue.y, text: 'Hap! Kena!' });
+    setTimeout(() => setCatchBurst(null), 650);
 
+    setActiveClue(clue);
     if (foundIds.includes(clue.id)) {
       setBulirMood('happy');
-      setBulirMsg(`Bulir sudah mencatat "${clue.name}" (${clue.category}). Cari yang lain ya!`);
-      return;
+      setBulirMsg(`Bulir sudah mencatat "${clue.name}" (${clue.category}). Cari sampah yang lain!`);
+    } else {
+      setBulirMood('thinking');
+      setBulirMsg(
+        `Bulir berhasil menyentuh & menangkap "${clue.name}"! Sekarang jawab pertanyaannya di kanan!`
+      );
+      setBulirHint(clue.bulirTip);
     }
-
-    setBulirMood('thinking');
-    setBulirMsg(
-      `Bulir berhasil menangkap "${clue.name}"! Ayo jawab pertanyaan di sebelah kanan untuk membersihkannya!`
-    );
-    setBulirHint(clue.bulirTip);
   };
 
-  // Keyboard movement support for Bulir in the river
+  // Continuous movement + real hitbox collision detection loop
+  useEffect(() => {
+    if (finished || lives <= 0) return;
+
+    const timer = window.setInterval(() => {
+      setBulirPos((prev) => {
+        let nextX = prev.x;
+        let nextY = prev.y;
+
+        if (targetPos) {
+          const dx = targetPos.x - prev.x;
+          const dy = targetPos.y - prev.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist <= 2.4) {
+            nextX = targetPos.x;
+            nextY = targetPos.y;
+          } else {
+            const step = 2.8;
+            nextX = prev.x + (dx / dist) * step;
+            nextY = prev.y + (dy / dist) * step;
+          }
+        }
+
+        // Check real collision against unfound clues (or targeted clue)
+        const hitClue = POLLUTION_CLUES.find((clue) => {
+          const d = Math.hypot(clue.x - nextX, clue.y - nextY);
+          const isUnfound = !foundIds.includes(clue.id);
+          const isExplicitTarget = targetPos?.clueId === clue.id;
+          return d <= 7.2 && (isUnfound || isExplicitTarget) && activeClue?.id !== clue.id;
+        });
+
+        if (hitClue) {
+          window.setTimeout(() => handleCollideWithClue(hitClue), 0);
+        } else if (targetPos && Math.hypot(targetPos.x - nextX, targetPos.y - nextY) <= 2.4) {
+          window.setTimeout(() => setTargetPos(null), 0);
+        }
+
+        return { x: nextX, y: nextY };
+      });
+    }, 32);
+
+    return () => window.clearInterval(timer);
+  });
+
+  // Steer Bulir toward a clicked trash item so Bulir swims/hops until touching it
+  const handleSelectHotspot = (clue: PollutionClue) => {
+    if (lives <= 0) return;
+    sound.playClick();
+    setIsMovingOrJumping(true);
+    setTargetPos({ x: clue.x, y: clue.y, clueId: clue.id });
+    setBulirMood('excited');
+    setBulirMsg(`Bulir berenang menuju "${clue.name}" untuk menangkapnya!`);
+  };
+
+  // Click anywhere on the river to move Bulir there
+  const handleRiverClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!arenaRef.current || lives <= 0) return;
+    const rect = arenaRef.current.getBoundingClientRect();
+    const x = Math.max(8, Math.min(92, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(20, Math.min(88, ((e.clientY - rect.top) / rect.height) * 100));
+    sound.playClick();
+    setIsMovingOrJumping(true);
+    setTargetPos({ x, y });
+  };
+
+  const nudgeBulir = (dx: number, dy: number) => {
+    if (lives <= 0) return;
+    sound.playClick();
+    setTargetPos(null);
+    triggerJumpAnim();
+    setBulirPos((prev) => ({
+      x: Math.max(8, Math.min(92, prev.x + dx)),
+      y: Math.max(22, Math.min(88, prev.y + dy)),
+    }));
+  };
+
+  // Keyboard 4-way movement + Spacebar jump
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (finished || lives <= 0) return;
-      if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         e.preventDefault();
-        setBulirX((x) => Math.max(8, x - 8));
-      } else if (e.key === 'ArrowRight') {
+        nudgeBulir(-7, 0);
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
         e.preventDefault();
-        setBulirX((x) => Math.min(92, x + 8));
-      } else if (e.key === ' ' || e.key === 'ArrowUp') {
+        nudgeBulir(7, 0);
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
         e.preventDefault();
-        triggerJump();
-        // Check if Bulir is close to an unfound clue
-        const nearby = POLLUTION_CLUES.find(
-          (c) => !foundIds.includes(c.id) && Math.abs(c.x - bulirX) <= 14
-        );
-        if (nearby) {
-          handleSelectHotspot(nearby);
-        }
+        nudgeBulir(0, -7);
+      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        nudgeBulir(0, 7);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        sound.playPop();
+        triggerJumpAnim();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -119,7 +203,7 @@ export const Level1Detective: React.FC<Level1Props> = ({
       setBulirHint(activeClue.bulirTip);
     } else if (unfound) {
       setBulirMood('detective');
-      setBulirHint(`Coba arahkan Bulir ke "${unfound.name}" di sungai!`);
+      setBulirHint(`Gerakkan Bulir menyentuh "${unfound.name}" di sungai!`);
     }
   };
 
@@ -128,7 +212,7 @@ export const Level1Detective: React.FC<Level1Props> = ({
 
     if (chosenIdx === activeClue.correctOptionIndex) {
       sound.playSuccess();
-      triggerJump();
+      triggerJumpAnim();
       const nextFound = [...foundIds, activeClue.id];
       const nextScore = score + 45;
       setFoundIds(nextFound);
@@ -171,14 +255,14 @@ export const Level1Detective: React.FC<Level1Props> = ({
     sound.playClick();
     setFoundIds([]);
     setActiveClue(null);
-    setBulirX(12);
-    setBulirY(82);
+    setBulirPos({ x: 12, y: 80 });
+    setTargetPos(null);
     setMistakes(0);
     setScore(0);
     setCoinsEarned(0);
     setBulirMood('detective');
-    setBulirMsg('Ayo gerakkan Bulir mengambil 5 sampah & limbah cair di sungai!');
-    setBulirHint('Klik sampah di sungai atau tekan tombol Kiri/Lompat/Kanan.');
+    setBulirMsg('Ayo gerakkan Bulir sampai menyentuh 5 sampah & limbah cair di sungai!');
+    setBulirHint('Klik sampah di sungai atau pakai tombol arah Kiri/Atas/Bawah/Kanan.');
     setFinished(false);
   };
 
@@ -192,7 +276,7 @@ export const Level1Detective: React.FC<Level1Props> = ({
           score={score}
           stars={stars}
           coinsEarned={coinsEarned + 20}
-          summaryText="Hebat! Kamu dan Bulir sudah membersihkan 5 sampah & limbah cair di sungai sambil menjawab semua soal!"
+          summaryText="Hebat! Bulir berhasil menyentuh dan membersihkan 5 sampah & limbah cair di sungai!"
           onReplay={handleReset}
           onBackToMap={onExit}
         />
@@ -237,7 +321,6 @@ export const Level1Detective: React.FC<Level1Props> = ({
         onRequestHint={handleRequestHint}
       />
 
-      {/* Out of Lives Warning Overlay Banner */}
       {lives <= 0 && (
         <div className="bg-red-50 border-2 border-red-400 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -284,14 +367,18 @@ export const Level1Detective: React.FC<Level1Props> = ({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* LEFT: Interactive River Action Arena where Bulir Moves & Jumps */}
+        {/* LEFT: Interactive River Action Arena where Bulir Moves & Collides with Trash */}
         <div className="lg:col-span-7 flex flex-col gap-3">
-          <div className="relative rounded-3xl overflow-hidden border-2 border-[#69C9F0]/50 shadow-lg bg-[#1677B8]/20 min-h-[360px] flex-1">
+          <div
+            ref={arenaRef}
+            onClick={handleRiverClick}
+            className="relative rounded-3xl overflow-hidden border-2 border-[#69C9F0]/50 shadow-lg bg-[#1677B8]/20 min-h-[380px] flex-1 cursor-crosshair select-none"
+          >
             <img
               src={BACKDROP_IMAGES.pollutedRiver}
               alt="Sungai Desa Tirta Harmoni yang tercemar"
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover min-h-[360px]"
+              className="w-full h-full object-cover min-h-[380px] pointer-events-none"
             />
             <div className="absolute inset-0 bg-[#0F3554]/10 pointer-events-none" />
 
@@ -304,9 +391,12 @@ export const Level1Detective: React.FC<Level1Props> = ({
                 <button
                   key={clue.id}
                   type="button"
-                  onClick={() => handleSelectHotspot(clue)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSelectHotspot(clue);
+                  }}
                   style={{ left: `${clue.x}%`, top: `${clue.y}%` }}
-                  aria-label={`Ambil ${clue.name}`}
+                  aria-label={`Arahkan Bulir menangkap ${clue.name}`}
                   className="-translate-x-1/2 -translate-y-1/2 absolute group cursor-pointer focus:outline-none flex flex-col items-center z-10"
                 >
                   {!isFound && (
@@ -318,7 +408,7 @@ export const Level1Detective: React.FC<Level1Props> = ({
                         ? 'bg-white/95 ring-4 ring-[#FFB547] shadow-xl scale-105'
                         : isFound
                         ? 'bg-[#79C96B]/85 ring-2 ring-white shadow-md opacity-80'
-                        : 'bg-white/80 hover:bg-white ring-2 ring-[#FFB547] shadow-lg'
+                        : 'bg-white/85 hover:bg-white ring-2 ring-[#FFB547] shadow-lg'
                     }`}
                   >
                     <CartoonTrashGraphic id={clue.id} size={68} />
@@ -335,15 +425,25 @@ export const Level1Detective: React.FC<Level1Props> = ({
               );
             })}
 
-            {/* Playable Bulir Character on the River */}
+            {/* Catch Splash Burst Effect */}
+            {catchBurst && (
+              <div
+                style={{ left: `${catchBurst.x}%`, top: `${catchBurst.y}%` }}
+                className="-translate-x-1/2 -translate-y-1/2 absolute z-30 pointer-events-none px-3 py-1 rounded-full bg-[#FFB547] border-2 border-white text-[#123552] font-display font-bold text-sm shadow-xl animate-bounce"
+              >
+                {catchBurst.text}
+              </div>
+            )}
+
+            {/* Playable Bulir Character Swimming/Hopping to Trash */}
             <div
-              style={{ left: `${bulirX}%`, top: `${bulirY}%` }}
-              className="-translate-x-1/2 -translate-y-1/2 absolute z-20 transition-all duration-300 pointer-events-none flex flex-col items-center"
+              style={{ left: `${bulirPos.x}%`, top: `${bulirPos.y}%` }}
+              className="-translate-x-1/2 -translate-y-1/2 absolute z-20 pointer-events-none flex flex-col items-center"
             >
               <BulirMascot
                 mood={bulirMood}
-                size={76}
-                jumping={isJumping}
+                size={78}
+                jumping={isMovingOrJumping || Boolean(targetPos)}
                 hasCrown={hasCrown}
               />
               <span className="px-2 py-0.5 rounded-full bg-[#1677B8] text-white text-[10px] font-bold shadow -mt-1">
@@ -352,41 +452,36 @@ export const Level1Detective: React.FC<Level1Props> = ({
             </div>
           </div>
 
-          {/* Gamepad Controls for Bulir */}
+          {/* 4-Way Gamepad Controls for Bulir */}
           <div className="bg-white rounded-2xl border border-[#69C9F0]/45 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#335572]">
-              Kontrol Bulir di Sungai (atau klik sampah langsung):
+              Arahkan Bulir hingga menyentuh sampah:
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => {
-                  sound.playClick();
-                  setBulirX((x) => Math.max(8, x - 12));
-                }}
+                onClick={() => nudgeBulir(-9, 0)}
                 className="btn-game px-3 py-2 rounded-xl bg-[#FFF9E9] border border-[#69C9F0] text-xs font-bold text-[#123552] inline-flex items-center gap-1 cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" /> Kiri
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  triggerJump();
-                  const nearby = POLLUTION_CLUES.find(
-                    (c) => !foundIds.includes(c.id) && Math.abs(c.x - bulirX) <= 16
-                  );
-                  if (nearby) handleSelectHotspot(nearby);
-                }}
-                className="btn-game px-4 py-2 rounded-xl bg-[#FFB547] hover:bg-[#f2a431] text-xs font-bold text-[#123552] shadow-[0_2px_0_#c9831e] inline-flex items-center gap-1 cursor-pointer"
+                onClick={() => nudgeBulir(0, -9)}
+                className="btn-game px-3 py-2 rounded-xl bg-[#FFB547] hover:bg-[#f2a431] text-xs font-bold text-[#123552] inline-flex items-center gap-1 cursor-pointer"
               >
-                <ArrowUp className="w-4 h-4" /> Lompat & Ambil!
+                <ArrowUp className="w-4 h-4" /> Atas
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  sound.playClick();
-                  setBulirX((x) => Math.min(92, x + 12));
-                }}
+                onClick={() => nudgeBulir(0, 9)}
+                className="btn-game px-3 py-2 rounded-xl bg-[#FFF9E9] border border-[#69C9F0] text-xs font-bold text-[#123552] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <ArrowDown className="w-4 h-4" /> Bawah
+              </button>
+              <button
+                type="button"
+                onClick={() => nudgeBulir(9, 0)}
                 className="btn-game px-3 py-2 rounded-xl bg-[#FFF9E9] border border-[#69C9F0] text-xs font-bold text-[#123552] inline-flex items-center gap-1 cursor-pointer"
               >
                 Kanan <ArrowRight className="w-4 h-4" />
@@ -411,10 +506,10 @@ export const Level1Detective: React.FC<Level1Props> = ({
             {!activeClue ? (
               <div className="py-10 text-center space-y-2 bg-[#FFF9E9] rounded-2xl p-4 border border-[#69C9F0]/30">
                 <p className="font-display text-lg font-bold text-[#123552]">
-                  Arahkan Bulir ke Sampah!
+                  Arahkan Bulir Sampai Kena Sampah!
                 </p>
                 <p className="text-sm text-[#335572]">
-                  Klik salah satu gambar sampah atau limbah cair di sungai sebelah kiri agar Bulir melompat mengambilnya.
+                  Klik sampah atau gerakkan Bulir di sungai sampai menyentuhnya, lalu jawab pertanyaan yang muncul di sini.
                 </p>
               </div>
             ) : (
