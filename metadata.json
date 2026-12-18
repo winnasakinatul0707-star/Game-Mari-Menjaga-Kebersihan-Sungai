@@ -1,0 +1,6 @@
+{
+  "name": "Misi Air Bersih: The Water Guardian Adventure",
+  "description": "Game edukasi IPA berbasis STEM untuk siswa kelas V SD tentang pencemaran air, campuran, penyaringan air, dan pelestarian lingkungan di Desa Tirta Harmoni.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

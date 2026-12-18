@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --sky-blue: #69C9F0;
+    --deep-blue: #1677B8;
+    --turquoise: #55CDBB;
+    --fresh-green: #79C96B;
+    --soft-cream: #FFF9E9;
+    --accent-orange: #FFB547;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: #FFF9E9;
+    color: #123552;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes aqua-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes water-ripple {
+  0%, 100% {
+    transform: translateX(0px) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateX(4px) scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes drip-fall {
+  0% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(38px);
+    opacity: 0;
+  }
+}
+
+@keyframes bubble-rise {
+  0% {
+    transform: translateY(12px) scale(0.7);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-28px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes gentle-pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+.animate-aqua-bob {
+  animation: aqua-bob 2.6s ease-in-out infinite;
+}
+
+.animate-water-ripple {
+  animation: water-ripple 3s ease-in-out infinite;
+}
+
+.animate-drip {
+  animation: drip-fall 1.1s ease-in infinite;
+}
+
+.animate-bubble {
+  animation: bubble-rise 1.6s ease-out infinite;
+}
+
+.animate-hotspot-ring {
+  animation: gentle-pulse-ring 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Tactile cartoon game button depth */
+.btn-game {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.btn-game:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-aqua-bob,
+  .animate-water-ripple,
+  .animate-drip,
+  .animate-bubble,
+  .animate-hotspot-ring {
+    animation: none !important;
+  }
+}
